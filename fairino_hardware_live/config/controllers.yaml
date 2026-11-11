@@ -3,7 +3,7 @@ controller_manager:
     update_rate: 125  # SDK feedback and ServoJ setpoints use an 8 ms period.
     hardware_components_initial_state:
       inactive:
-        - FairinoSystem
+        - FairinoHardware
     fairino_controller:
       type: fairino_hardware/FaultAwareJointTrajectoryController
     joint_state_broadcaster:

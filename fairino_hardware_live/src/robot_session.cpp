@@ -175,6 +175,11 @@ std::string RobotSession::readiness_error(const ROBOT_STATE_PKG & s)
   flag("aliveSlaveNumError", s.aliveSlaveNumError);
   flag("cmdPointError", s.cmdPointError);
   flag("outSoftLimitError", s.outSoftLimitError);
+  if (s.abnomalStop == 128) {
+    RCLCPP_WARN(logger, "Strange behaviour: abnomalStop=%hhu", s.abnomalStop);
+  } else {
+    flag("abnomalStop", s.abnomalStop);
+  }
   flag("abnomalStop", s.abnomalStop);
   flag("motonAlarm", s.motonAlarm);
   flag("interfaceAlarm", s.interfaceAlarm);
