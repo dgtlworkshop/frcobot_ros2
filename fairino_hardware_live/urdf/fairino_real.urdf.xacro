@@ -4,5 +4,5 @@
   <xacro:arg name="robot_ip" default="192.168.58.2"/>
   <xacro:include filename="$(find fairino_description)/urdf/$(arg model).urdf"/>
   <xacro:include filename="fairino.ros2_control.xacro"/>
-  <xacro:fairino_ros2_control name="FairinoSystem" robot_ip="$(arg robot_ip)"/>
+  <xacro:fairino_ros2_control name="FairinoHardware" robot_ip="$(arg robot_ip)"/>
 </robot>
