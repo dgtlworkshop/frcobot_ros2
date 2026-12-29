@@ -127,3 +127,11 @@ uint8 slave1_reconnect_flag
 uint8 slave2_reconnect_flag
 int32 slave1_exaxistatus_errorcode
 int32 slave2_exaxistatus_errorcode
+# Load mass in kg
+float64 load -1
+# Center of gravity X (lateral) relative to end link in mm
+float64 load_cog_x -1
+# Center of gravity Y (vertical) relative to end link in mm
+float64 load_cog_y -1
+# Center of gravity Z (forward) relative to end link in mm
+float64 load_cog_z -1
