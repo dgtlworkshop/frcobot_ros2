@@ -14307,6 +14307,12 @@ void robot_command_thread::_state_recv_callback()
     msg.slave1_exaxistatus_errorcode = 0;
     msg.slave2_exaxistatus_errorcode = 0;
 
+    // Added robot load weight values
+    msg.load = ctrl_state.load;
+    msg.load_cog_x = ctrl_state.loadCog[0];
+    msg.load_cog_y = ctrl_state.loadCog[1];
+    msg.load_cog_z = ctrl_state.loadCog[2];
+
     // _state_publisher->publish(msg);
     // RCLCPP_INFO(rclcpp::get_logger(LOGGER_NAME),"exaxistatus1=%d",msg.exaxistatus1[0]);
     // RCLCPP_INFO(rclcpp::get_logger(LOGGER_NAME),"j1_cur_pos=%f",msg.j1_cur_pos);
