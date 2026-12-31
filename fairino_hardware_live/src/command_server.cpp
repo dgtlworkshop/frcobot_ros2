@@ -416,12 +416,12 @@ void robot_command_thread::_parseROSCommandData_callback(
     }
     const auto snapshot = _session->snapshot();
     // Only explicitly reviewed commands may bypass ros2_control ownership.
-    static const std::set<std::string> shared_commands = {
+    static const std::set<std::string> runtime_allowlist = {
       "GetSDKVersion", "GetErrorCode", "GetControllerIP", "GetRobotVersion", "ResetAllError",
       "RobotEnable",   "Mode",         "SetDO",           "SetToolDO",       "SetAO",
       "SetToolAO"};
-    // Specifically blocked commands that would interrupt the ROS connection
-    static const std::set<std::string> connection_commands = {
+    // Specifically blocked commands that would interrupt the ROS SDK connection
+    static const std::set<std::string> command_denylist = {
       "CloseRPC",
       "SetReConnectParam",
       "SetRobotRealtimeStateConfig",
@@ -429,10 +429,18 @@ void robot_command_thread::_parseROSCommandData_callback(
       "AddRobotRealtimeState",
       "DeleteRobotRealtimeState"};
 
-    if (snapshot.claimed) {
+    if (snapshot.claimed && !runtime_allowlist.count(func_name)) {
       RCLCPP_ERROR(
         this->get_logger(),
         "Command '%s' refused: controller owns motion; use nonrt_state_data for feedback",
+        func_name.c_str());
+      res->cmd_res = "-2";
+      return;
+    } else if (command_denylist.count(func_name)) {
+      RCLCPP_ERROR(
+        this->get_logger(),
+        "Command '%s' refused: command is not allowed on a shared session; use nonrt_state_data "
+        "for feedback",
         func_name.c_str());
       res->cmd_res = "-2";
       return;
@@ -441,38 +449,28 @@ void robot_command_thread::_parseROSCommandData_callback(
         this->get_logger(),
         "Command '%s' refused: SDK disconnected; use nonrt_state_data for feedback",
         func_name.c_str());
-      res->cmd_res = "-2";
-      return;
-    } else if (
-      connection_commands.count(func_name) ||
-      (_hardware_managed && !shared_commands.count(func_name))) {
-      RCLCPP_ERROR(
-        this->get_logger(),
-        "Command '%s' refused: command is not allowed on a shared session; use nonrt_state_data "
-        "for feedback",
-        func_name.c_str());
-      res->cmd_res = "-2";
+      res->cmd_res = "-3";
       return;
     }
-    if (_hardware_managed) {
-      std::string pattern;
-      if (func_name == "RobotEnable" || func_name == "Mode") {
-        pattern = "[01]";
-      } else if (func_name == "SetDO") {
-        pattern = "([0-9]|1[0-5]),[01]";
-      } else if (func_name == "SetToolDO") {
-        pattern = "[01],[01]";
-      } else if (func_name == "SetAO" || func_name == "SetToolAO") {
-        pattern = (func_name == "SetAO" ? "[01]," : "0,") +
-                  std::string("(100(\\.0+)?|[0-9]{1,2}(\\.[0-9]+)?)");
-      }
-      if (!std::regex_match(para_list, std::regex(pattern))) {
-        RCLCPP_ERROR(
-          this->get_logger(), "Invalid arguments for shared command '%s'", func_name.c_str());
-        res->cmd_res = "-3";
-        return;
-      }
-    }
+    // if (_hardware_managed) {
+    //   std::string pattern;
+    //   if (func_name == "RobotEnable" || func_name == "Mode") {
+    //     pattern = "[01]";
+    //   } else if (func_name == "SetDO") {
+    //     pattern = "([0-9]|1[0-5]),[01]";
+    //   } else if (func_name == "SetToolDO") {
+    //     pattern = "[01],[01]";
+    //   } else if (func_name == "SetAO" || func_name == "SetToolAO") {
+    //     pattern = (func_name == "SetAO" ? "[01]," : "0,") +
+    //               std::string("(100(\\.0+)?|[0-9]{1,2}(\\.[0-9]+)?)");
+    //   }
+    //   if (!std::regex_match(para_list, std::regex(pattern))) {
+    //     RCLCPP_ERROR(
+    //       this->get_logger(), "Invalid arguments for shared command '%s'", func_name.c_str());
+    //     res->cmd_res = "-3";
+    //     return;
+    //   }
+    // }
     RCLCPP_INFO(
       rclcpp::get_logger(LOGGER_NAME),
       (std::string(msgout[msg_id(receive_cmd)]) + std::string("%s,%s")).c_str(), func_name.c_str(),
@@ -483,28 +481,29 @@ void robot_command_thread::_parseROSCommandData_callback(
     if (std::regex_match(para_list, para_pattern)) {  //检查参数输入是否合法
       auto find_idx = _fr_function_list.find(func_name);
       if (find_idx == _fr_function_list.end()) {
-        RCLCPP_INFO(rclcpp::get_logger(LOGGER_NAME), msgout[msg_id(invalid_cmd)]);
+        RCLCPP_INFO(rclcpp::get_logger(LOGGER_NAME), "%s", msgout[msg_id(invalid_cmd)]);
         res->cmd_res = std::string("-4");
       } else if (find_idx != _fr_function_list.end()) {
         try {
+          // Invoke the command
           res->cmd_res = (this->*(find_idx->second))(para_list);
         } catch (const std::invalid_argument & e) {
-          RCLCPP_ERROR(rclcpp::get_logger(LOGGER_NAME), msgout[msg_id(invalid_datatype)]);
+          RCLCPP_ERROR(rclcpp::get_logger(LOGGER_NAME), "%s", msgout[msg_id(invalid_datatype)]);
           res->cmd_res = "-5";
         } catch (const std::out_of_range & e) {
-          RCLCPP_ERROR(rclcpp::get_logger(LOGGER_NAME), msgout[msg_id(invalid_range)]);
+          RCLCPP_ERROR(rclcpp::get_logger(LOGGER_NAME), "%s", msgout[msg_id(invalid_range)]);
           res->cmd_res = "-6";
         } catch (const std::logic_error & e) {
-          RCLCPP_ERROR(rclcpp::get_logger(LOGGER_NAME), msgout[msg_id(invalid_paranum)]);
+          RCLCPP_ERROR(rclcpp::get_logger(LOGGER_NAME), "%s", msgout[msg_id(invalid_paranum)]);
           res->cmd_res = "-7";
         }
       }
     } else {
-      RCLCPP_INFO(rclcpp::get_logger(LOGGER_NAME), msgout[msg_id(illegal_para)]);
+      RCLCPP_INFO(rclcpp::get_logger(LOGGER_NAME), "%s", msgout[msg_id(illegal_para)]);
       res->cmd_res = std::string("-8");
     }
   } else {
-    RCLCPP_INFO(rclcpp::get_logger(LOGGER_NAME), msgout[msg_id(illegal_cmdfomart)]);
+    RCLCPP_INFO(rclcpp::get_logger(LOGGER_NAME), "%s", msgout[msg_id(illegal_cmdfomart)]);
     res->cmd_res = std::string("-9");
   }
 }
