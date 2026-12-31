@@ -394,9 +394,8 @@ robot_command_thread::~robot_command_thread() { _locktimer1.reset(); }
  * @brief 私有函数，service的回调函数，用于解析字符串指令，跳转对应的处理函数
  */
 void robot_command_thread::_parseROSCommandData_callback(
-  const std::shared_ptr<remote_cmd_server_srv_msg::Request> req,\
-        std::shared_ptr<remote_cmd_server_srv_msg::Response>
-    res)
+  const std::shared_ptr<remote_cmd_server_srv_msg::Request> req,
+  std::shared_ptr<remote_cmd_server_srv_msg::Response> res)
 {
   //指令格式为movj(1,10)
   std::regex func_reg(
@@ -421,6 +420,7 @@ void robot_command_thread::_parseROSCommandData_callback(
       "GetSDKVersion", "GetErrorCode", "GetControllerIP", "GetRobotVersion", "ResetAllError",
       "RobotEnable",   "Mode",         "SetDO",           "SetToolDO",       "SetAO",
       "SetToolAO"};
+    // Specifically blocked commands that would interrupt the ROS connection
     static const std::set<std::string> connection_commands = {
       "CloseRPC",
       "SetReConnectParam",
@@ -428,15 +428,30 @@ void robot_command_thread::_parseROSCommandData_callback(
       "SetRobotRealtimeStatePeriod",
       "AddRobotRealtimeState",
       "DeleteRobotRealtimeState"};
-    if (
-      snapshot.claimed || !snapshot.connected || connection_commands.count(func_name) ||
+
+    if (snapshot.claimed) {
+      RCLCPP_ERROR(
+        this->get_logger(),
+        "Command '%s' refused: controller owns motion; use nonrt_state_data for feedback",
+        func_name.c_str());
+      res->cmd_res = "-2";
+      return;
+    } else if (!snapshot.connected) {
+      RCLCPP_ERROR(
+        this->get_logger(),
+        "Command '%s' refused: SDK disconnected; use nonrt_state_data for feedback",
+        func_name.c_str());
+      res->cmd_res = "-2";
+      return;
+    } else if (
+      connection_commands.count(func_name) ||
       (_hardware_managed && !shared_commands.count(func_name))) {
       RCLCPP_ERROR(
         this->get_logger(),
-        "Command '%s' refused: controller owns motion, SDK disconnected, or command is not "
-        "allowed on a shared session; use nonrt_state_data for feedback",
+        "Command '%s' refused: command is not allowed on a shared session; use nonrt_state_data "
+        "for feedback",
         func_name.c_str());
-      res->cmd_res = "-1";
+      res->cmd_res = "-2";
       return;
     }
     if (_hardware_managed) {
@@ -454,7 +469,7 @@ void robot_command_thread::_parseROSCommandData_callback(
       if (!std::regex_match(para_list, std::regex(pattern))) {
         RCLCPP_ERROR(
           this->get_logger(), "Invalid arguments for shared command '%s'", func_name.c_str());
-        res->cmd_res = "-1";
+        res->cmd_res = "-3";
         return;
       }
     }
@@ -469,28 +484,28 @@ void robot_command_thread::_parseROSCommandData_callback(
       auto find_idx = _fr_function_list.find(func_name);
       if (find_idx == _fr_function_list.end()) {
         RCLCPP_INFO(rclcpp::get_logger(LOGGER_NAME), msgout[msg_id(invalid_cmd)]);
-        res->cmd_res = std::string("-1");
+        res->cmd_res = std::string("-4");
       } else if (find_idx != _fr_function_list.end()) {
         try {
           res->cmd_res = (this->*(find_idx->second))(para_list);
         } catch (const std::invalid_argument & e) {
           RCLCPP_ERROR(rclcpp::get_logger(LOGGER_NAME), msgout[msg_id(invalid_datatype)]);
-          res->cmd_res = "-1";
+          res->cmd_res = "-5";
         } catch (const std::out_of_range & e) {
           RCLCPP_ERROR(rclcpp::get_logger(LOGGER_NAME), msgout[msg_id(invalid_range)]);
-          res->cmd_res = "-1";
+          res->cmd_res = "-6";
         } catch (const std::logic_error & e) {
           RCLCPP_ERROR(rclcpp::get_logger(LOGGER_NAME), msgout[msg_id(invalid_paranum)]);
-          res->cmd_res = "-1";
+          res->cmd_res = "-7";
         }
       }
     } else {
       RCLCPP_INFO(rclcpp::get_logger(LOGGER_NAME), msgout[msg_id(illegal_para)]);
-      res->cmd_res = std::string("-1");
+      res->cmd_res = std::string("-8");
     }
   } else {
     RCLCPP_INFO(rclcpp::get_logger(LOGGER_NAME), msgout[msg_id(illegal_cmdfomart)]);
-    res->cmd_res = std::string("-1");
+    res->cmd_res = std::string("-9");
   }
 }
 
@@ -2944,8 +2959,7 @@ std::string robot_command_thread::GetTrajectoryStartPose(std::string para)
   if (_ptr_robot->GetTrajectoryStartPose(name, &pos) == 0) {
     return std::to_string(pos.tran.x) + "," + std::to_string(pos.tran.y) + "," +
            std::to_string(pos.tran.z) + "," + std::to_string(pos.rpy.rx) + "," +
-           std::to_string(pos.rpy.ry) + "," +\
-                std::to_string(pos.rpy.rz);
+           std::to_string(pos.rpy.ry) + "," + std::to_string(pos.rpy.rz);
   } else {
     return std::string("0,0,0,0,0,0");
   }
