@@ -206,10 +206,12 @@ std::string RobotSession::readiness_error(const ROBOT_STATE_PKG & s)
   }
   // The Robot Mode can be either in Manual or Automatic
   if (s.robot_mode != 0 && s.robot_mode != 1) {
-    add_condition("robot_mode=" + std::to_string(s.robot_mode) + " (expected 0: automatic or 1: manual)");
+    add_condition(
+      "robot_mode=" + std::to_string(s.robot_mode) + " (expected 0: automatic or 1: manual)");
   }
   if (s.robot_state != 1 && s.robot_state != 2) {
-    add_condition("robot_state=" + std::to_string(s.robot_state) +
+    add_condition(
+      "robot_state=" + std::to_string(s.robot_state) +
       " (expected 1: stopped or 2: running; 3: paused, 4: drag)");
   }
   // programRunState is seemingly random
@@ -459,7 +461,9 @@ bool RobotSession::recover(std::string & reason)
   }
   reason = current.readiness;
   if (!reason.empty()) {
-    if (current.state.main_code || current.state.sub_code || reason.find("alarm") != std::string::npos) {
+    if (
+      current.state.main_code || current.state.sub_code ||
+      reason.find("alarm") != std::string::npos) {
       reason += " (robot-side; clear with ResetAllError() after resolving the cause)";
     } else if (current.state.rbtEnableState != 1) {
       reason += " (enable with RobotEnable(1))";
